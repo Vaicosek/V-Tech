@@ -21161,6 +21161,9 @@ async def _main():
                  "cogs.loops", "cogs.events", "cogs.config", "cogs.team",  
                  "cogs.devassist", "cogs.hive", "cogs.lands", "cogs.bonds", "cogs.voting",
                  "cogs.land_exchange",
+                 # EarthMC shop sales via the official API (earthmc_feed). Runs in
+                 # shadow mode until EARTHMC_INGEST=1 — see that module's docstring.
+                 "cogs.earthmc",
                  # `/splits` — the CONFIGURATION surface for split_rules.py. Its
                  # execution path (land_settle -> run_split, cogs.loops -> the resume
                  # sweep) shipped wired; without this line the rules it executes can
