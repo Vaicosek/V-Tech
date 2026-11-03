@@ -56,9 +56,15 @@ Thumbs.db
 
 # working files (Claude)
 *.xlsx
+*.csv
 deploy.bat
 deploy_log.txt
 .fuse_hidden*
+
+# Archives and Windows binaries — nothing in this repo should ship as either.
+*.tar.gz
+*.gz
+*.exe
 
 # ── Scratch, backups and tooling leftovers ───────────────────────────────────
 # lock files moved aside by tooling — never belongs in git.
@@ -137,3 +143,41 @@ HANDOFF*.md
 ONBOARDING_*.md
 SW_Trade_Network_Integration.md
 _PUSH_README.md
+
+# EarthMC raw event captures (earthmc_feed): real player names and trades, not code.
+data/earthmc/
+
+# Server deployment: credentials, runtime data and local work
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+id_rsa*
+id_ed25519*
+.ssh/
+secrets/
+credentials*.json
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm
+*.log
+astra-*.log
+logs/
+build/
+dist/
+.gradle/
+.pytest_cache/
+*.egg-info/
+scratch/
+_scratch/
+scratch-*/
+review/
+_review/
+review-*/
+*-review/
+.reviews/
+data/cities/
+DEPLOYMENT-PRIVATE-PATHS.txt

@@ -1,0 +1,5 @@
+CityBot1 >> /c shop web
+CityBot1 | {"json":{"color":"gold","extra":[{"color":"gray","text":"Preparing your shop page…"}],"text":"Cities "},"text":"Cities ","extra":[{"json":{"color":"gray","text":"Preparing your shop page…"},"text":"Preparing your shop page…","color":"gray"}],"color":"gold"}
+LINK (clickable, open_url): http://127.0.0.1:8099/shops/QXrWIOU54SSDV0qfiNCGrj0m8So1M7Aw0th2qWMle_8
+LINK (clickable, open_url): http://127.0.0.1:8099/shops/S0Jm4F5g3bo8GH1733l5nvErBOGvIqK27ybBUvF-Ygs
+TIP: Tip: This link opens your shops, stock and recent sales. It is private to you; anyone you share it with can open it. It expires in 24h.

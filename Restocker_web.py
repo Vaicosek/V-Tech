@@ -2460,6 +2460,91 @@ def _legacy_page(request, template, active, title, replacements=None):
 
 
 
+def render_cities_shops(snapshot, expires_ms):
+    """Standalone bearer-link page sharing the site theme, without navigation."""
+    from html import escape
+    from datetime import datetime, timezone
+    from decimal import Decimal
+    from abex_theme import THEME_CSS, FONTS_LINK
+
+    def item(value):
+        return escape(value.removeprefix("minecraft:").replace("_", " ").title())
+
+    def date(value):
+        return datetime.fromtimestamp(value / 1000, timezone.utc).strftime("%d %b %Y %H:%M UTC")
+
+    def money(value):
+        return f"{Decimal(str(value)):,.2f}"
+
+    def table(headers, rows, label):
+        head = "".join(f'<th scope="col"{attrs}>{name}</th>' for name, attrs in headers)
+        return (f'<div class="shop-scroll"><table aria-label="{label}"><thead><tr>{head}</tr></thead>'
+                f'<tbody>{"".join(rows)}</tbody></table></div>')
+
+    num = ' class="shop-number"'
+    body = (f'<div class="cities-shops"><div class="pagehead"><h1>{escape(snapshot["owner_name"])}’s shops</h1></div>'
+            f'<p>Snapshot: {date(snapshot["time_ms"])} · Link expires: {date(expires_ms)}</p>')
+    # The wire snapshot has one record per enabled trade side.
+    shops = {}
+    for offer in snapshot["shops"]:
+        key = (offer["shop"], offer["item"])
+        shops.setdefault(key, {})[offer["side"]] = offer
+
+    def offer_price(offer):
+        if offer is None:
+            return "-"
+        unit = "each" if offer["qty"] == 1 else f'per {offer["qty"]}'
+        return f'{money(offer["price"])} {unit}'
+
+    rows = []
+    for sides in shops.values():
+        buy, sell = sides.get("BUY"), sides.get("SELL")
+        shop = buy if buy is not None else sell
+        world, x, y, z = shop["shop"].rsplit(":", 3)
+        location = escape(f"{world} {x}, {y}, {z}")
+        stock = shop["stock"]
+        low = buy is not None and stock is not None and stock < buy["qty"]
+        stock_text = "Unknown (unloaded)" if stock is None else f"{stock:,}" + (" · Low stock" if low else "")
+        stock_class = ' class="shop-number shop-low"' if low else num
+        rows.append(f'<tr><td>{item(shop["item"])}</td><td>{location}</td>'
+                    f'<td>{escape(shop["city"] or "Personal")}</td>'
+                    f'<td{num}>{offer_price(buy)}</td><td{num}>{offer_price(sell)}</td>'
+                    f'<td{stock_class}>{stock_text}</td></tr>')
+    body += table([("Item", ""), ("Where", ""), ("City", ""), ("Buy price", num),
+                   ("Sell price", num), ("Stock", num)], rows, "Shops") if rows else '<p>No shops yet.</p>'
+    body += '<h2>Recent sales</h2>'
+    rows = []
+    for sale in snapshot["sales"]:
+        direction = "Bought" if sale["side"] == "BUY" else "Sold"
+        rows.append(f'<tr><td>{date(sale["time_ms"])}</td><td>{escape(sale["buyer"])}</td>'
+                    f'<td>{direction}</td><td>{item(sale["item"])}</td>'
+                    f'<td{num}>{sale["qty"]:,}</td><td{num}>{money(sale["price"])}</td></tr>')
+    body += table([("Time", ""), ("Player", ""), ("Player traded", ""), ("Item", ""),
+                   ("Quantity (items)", num), ("Total (coins)", num)], rows, "Recent sales") if rows else '<p>No sales yet.</p>'
+    body += '</div>'
+    css = """
+.cities-shops .shop-scroll{overflow-x:auto}
+.cities-shops table{width:100%;border-collapse:collapse;font:inherit}
+.cities-shops th,.cities-shops td{padding:6px 10px;font-size:17px;text-align:left;border-bottom:1px solid var(--line)}
+.cities-shops th{font-weight:normal;color:var(--faint)}
+.cities-shops .shop-number{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cities-shops .shop-low{color:var(--loss);font-weight:bold}
+.cities-shops h2{margin:20px 0 6px}
+.cities-shops .pagehead{margin:0 0 6px;padding:0}
+.cities-shops h1{font-size:28px;margin:0}
+.cities-shops p{font-size:15px;color:var(--faint);margin:0 0 14px}
+main{padding-top:20px;padding-bottom:24px}
+.topbar{position:static}
+"""
+    return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f'<title>My shops · Abex Tech</title>{FONTS_LINK}'
+            f'<style>{THEME_CSS}</style><style>{css}</style></head><body>'
+            '<header class="topbar"><div class="topbar-inner">'
+            '<span class="brand"><span class="wordmark">Abex Tech</span></span>'
+            f'</div></header><main>{body}</main></body></html>')
+
+
 async def _handle_liabilities_page(request):
     data = _cached("liabilities", _load_liabilities_data)
     return _legacy_page(request, _LIAB_HTML, "markets.liabilities",
@@ -5836,6 +5921,8 @@ async def start_webserver(port: int = 8080):
         return await handler(request)
 
     app = web.Application(middlewares=[_rate_limit_mw])
+    from cities_feed import register_cities_routes
+    register_cities_routes(app)
     # Terminal redesign: every section is its own page. The old SPA stays at
     # /classic as a fallback until the new pages are proven in production.
     # THE FRONT DOOR IS THE HUB. `/` served the Inventory page — a legacy tab,

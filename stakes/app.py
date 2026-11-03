@@ -1101,7 +1101,11 @@ async def setup_server_cmd(interaction: discord.Interaction):
             for ch in chans:
                 if discord.utils.get(guild.text_channels, name=ch):
                     continue
-                overwrites = None
+                # An empty dict, NOT None. discord.py's "not given" sentinel is MISSING;
+                # an explicit None reaches the API layer and fails with "overwrites
+                # parameter expects a dict" -- on the first channel that is not
+                # read-only, which killed the whole scaffold two channels in.
+                overwrites = {}
                 if ch in _READONLY_CHANNELS:
                     overwrites = {
                         guild.default_role: discord.PermissionOverwrite(send_messages=False, add_reactions=False),
@@ -1115,8 +1119,12 @@ async def setup_server_cmd(interaction: discord.Interaction):
             "Administrator.", ephemeral=True)
     except Exception as e:
         log.warning("setup_server failed: %s", e)
+        # "TypeError." told the person nothing and sent them to the server log to
+        # learn which channel it died on. Say the message, and say the run is safe
+        # to repeat -- everything already built is skipped on the next pass.
         return await interaction.followup.send(
-            f"Setup hit an error: {type(e).__name__}.", ephemeral=True)
+            f"Setup stopped: {e}\nWhat was built so far is kept; run it again to finish.",
+            ephemeral=True)
 
     # Post the ticket panel in #open-a-ticket (once — skip if we've already posted there).
     try:

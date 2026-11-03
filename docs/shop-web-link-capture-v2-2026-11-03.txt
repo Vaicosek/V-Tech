@@ -1,0 +1,3 @@
+one command run: /c shop web (CityBot1)
+commands sent: 1
+links received: "url":"http://127.0.0.1:8099/shops/kab1NxqYkYhy0geMaOkxCcSV2nXCNNaMd0mdGnuuolA"
