@@ -126,9 +126,7 @@ class EventsCog(commands.Cog):
         # txn_only is passed exactly like the webhook path: when a monthly file accompanies the
         # export in the same message, only the monthly one books earnings (no double-count).
         if (not message.author.bot) and message.guild is not None and message.attachments:
-            _human_csn = [a for a in message.attachments
-                          if a.filename.lower().endswith(".csv")
-                          and any(k in a.filename.lower() for k in ("csn_monthly", "csn_export", "csn_stock"))]
+            _human_csn = [a for a in message.attachments if core._is_csn_transport_name(a.filename)]
             if _human_csn:
                 _roles = {r.name for r in message.author.roles} if hasattr(message.author, "roles") else set()
                 _is_mgr_up = (MANAGER_ROLE_NAME in _roles or MANAGER_ROLE_ALT in _roles
@@ -229,10 +227,7 @@ class EventsCog(commands.Cog):
         # poster after that is rejected and logged until a manager adds its id to the
         # csn_allowed_posters config (comma-separated).
         _poster_id = message.webhook_id if _is_webhook else message.author.id
-        _has_csn_csv = any(
-            _a.filename.lower().endswith(".csv")
-            and any(k in _a.filename.lower() for k in ("csn_monthly", "csn_export", "csn_stock"))
-            for _a in message.attachments)
+        _has_csn_csv = any(core._is_csn_transport_name(_a.filename) for _a in message.attachments)
         _has_csn_json = any(
             _a.filename.lower().endswith(".json") and "csn_profiles" in _a.filename.lower()
             for _a in message.attachments)
@@ -459,9 +454,14 @@ class EventsCog(commands.Cog):
                     log.error("CSN profiles processing failed: %s", e)
                     _all_transport = False
                 continue
-            if (not name.endswith(".csv")
-                    or ("csn_monthly" not in name and "csn_export" not in name
-                        and "csn_stock" not in name)):
+            if core._csn_route(name) == "test":
+                # The ULS mod's TEST export: same gate and parser, rows kept apart. Never sets
+                # _processed_any, so no harvester DMs and no upload deletion follow.
+                _all_transport = False        # the TEST upload stays visible
+                if await _csn_attachment_allowed(att):
+                    await core.ingest_csn_test(att, message.channel, _bound_mid)
+                continue
+            if not core._is_csn_transport_name(name):
                 _all_transport = False        # carries something that isn't CSN transport — keep
                 continue
             if not await _csn_attachment_allowed(att):

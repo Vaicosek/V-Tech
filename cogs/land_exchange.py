@@ -1703,13 +1703,16 @@ def create_listing_core(seller_id, title, starting_price, buy_now=None, details=
         starting_price = float(starting_price)
     except (TypeError, ValueError):
         return {"ok": False, "error": "Starting price must be a number."}
-    if starting_price <= 0:
+    # NaN slips past "<= 0" (every NaN comparison is False) and inf can't be stored as money
+    if not math.isfinite(starting_price) or starting_price <= 0:
         return {"ok": False, "error": "Starting price must be > 0."}
     bn = None
     if buy_now not in (None, ""):
         try:
             bn = float(buy_now)
         except (TypeError, ValueError):
+            return {"ok": False, "error": "Buy-Now price must be a number."}
+        if not math.isfinite(bn):
             return {"ok": False, "error": "Buy-Now price must be a number."}
         if bn <= starting_price:
             return {"ok": False, "error": "Buy-Now must be higher than the starting price."}

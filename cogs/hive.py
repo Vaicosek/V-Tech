@@ -93,7 +93,8 @@ def _hive_report_channel_id() -> int:
         for key in ("HIVE_REPORT_CHANNEL_ID", "hive_report_channel"):
             raw = str(_db.get_config(key) or "").strip()
             if raw:
-                return int(float(raw))
+                # Snowflakes pass 2**53: float() would round 1567278896590622841 to ...720.
+                return int(raw) if raw.lstrip("-").isdigit() else int(float(raw))
     except Exception:
         pass
     return HIVE_REPORT_CHANNEL_DEFAULT

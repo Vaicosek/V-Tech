@@ -89,7 +89,7 @@ except Exception:  # noqa: BLE001 — the cog must load even if land_settle does
 #: What the house accounts are FOR, in words. A `treasury:*` id is not a name.
 ACCOUNT_LABELS = {
     "treasury:estates": "Land commission holding",
-    "treasury:vtech": "Abex Tech house account",
+    "treasury:vtech": "V Tech house account",   # the market's own treasury: V Tech, not the site brand
 }
 
 #: The worked example on every preview. Percentages are abstract; coins are not.

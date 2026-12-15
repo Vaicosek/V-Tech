@@ -25,18 +25,28 @@ class EarthMCCog(commands.Cog):
         self._stop = asyncio.Event()
         self._tasks: dict = {}
         self._session = None
+        self._startup_task = None
 
     async def cog_load(self):
         import aiohttp
         self._session = aiohttp.ClientSession()
-        self.bot.loop.create_task(self._start_all())
+        # Extensions load before bot.start(), while bot.loop is still unavailable.
+        self._startup_task = asyncio.create_task(self._start_all())
 
     async def cog_unload(self):
         self._stop.set()
-        for t in self._tasks.values():
+        # Stop startup first so it cannot add streams while we are unloading.
+        if self._startup_task is not None:
+            self._startup_task.cancel()
+            await asyncio.gather(self._startup_task, return_exceptions=True)
+        tasks = list(self._tasks.values())
+        for t in tasks:
             t.cancel()
-        if self._session:
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._tasks.clear()
+        if self._session is not None:
             await self._session.close()
+            self._session = None
 
     async def _start_all(self):
         try:
