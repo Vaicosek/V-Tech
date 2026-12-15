@@ -4,7 +4,7 @@ does not exist, a bad Group/command signature, or a DynamicItem template that wo
 compile: discord.py validates all of those at class-body evaluation time."""
 import sys, os, types, importlib
 
-TARGET = sys.argv[1] if len(sys.argv) > 1 else "/home/claude/build/hotfix"
+TARGET = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TARGET)
 
 # Only the NON-discord dependencies are stubbed.
@@ -39,9 +39,9 @@ print(f"  [PASS] /realestate subcommands built by real app_commands: {names}")
 cfg = LX.LandExchangeCog.realestate.get_command("config")
 params = [p.name for p in cfg.parameters]
 descs = {p.name: bool(p.description and p.description != "…") for p in cfg.parameters}
-assert "max_auction_days" in params, params
-assert descs["max_auction_days"], "describe() did not attach to max_auction_days"
-print(f"  [PASS] /realestate config exposes max_auction_days with a real description")
+assert "default_auction_days" in params, params
+assert descs["default_auction_days"], "describe() did not attach to default_auction_days"
+print(f"  [PASS] /realestate config exposes default_auction_days with a real description")
 print(f"         params: {params}")
 
 for cls, tmpl in ((LX.BidButton, "rex:bid:7"), (LX.BuyButton, "rex:buy:7"),

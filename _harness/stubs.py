@@ -207,7 +207,8 @@ CREATE TABLE IF NOT EXISTS land_listings (
     status TEXT NOT NULL DEFAULT 'active', channel_id TEXT, message_id TEXT,
     sold_price REAL, sold_to TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')), closed_at TEXT);
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')), closed_at TEXT,
+    settle_stage TEXT, settling_at TEXT, fee_stage TEXT, fee_paid REAL);
 CREATE TABLE IF NOT EXISTS land_bids (
     id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id INTEGER NOT NULL,
     bidder_id TEXT NOT NULL, amount REAL NOT NULL,
@@ -219,7 +220,8 @@ _LAND_LISTING_FIELDS = (
     "coords", "description", "image_url", "winner_message", "mode", "quality", "reserve",
     "buy_now", "current_bid", "current_bidder", "min_increment_pct", "commission_pct",
     "listing_fee", "starts_at", "ends_at", "anti_snipe_minutes", "status", "channel_id",
-    "message_id", "sold_price", "sold_to", "closed_at")
+    "message_id", "sold_price", "sold_to", "closed_at",
+    "settle_stage", "settling_at", "fee_stage", "fee_paid")
 
 rdb = types.ModuleType("Restocker_db")
 rdb.DB_PATH = None
