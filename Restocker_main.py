@@ -1361,9 +1361,18 @@ except Exception as _lm_err:
 
 _orders_ui_state: dict = {"batch_dm_messages": {}}
 
-token = os.getenv("DISCORD_TOKEN") or config.get("TOKEN", "")
+def _core_discord_token(config_token=""):
+    dedicated = os.getenv("CORE_DISCORD_TOKEN", "").strip()
+    if dedicated:
+        return dedicated
+    if "server" in {name.strip().lower() for name in os.getenv("RUN_ALL_BOTS", "").split(",")}:
+        return ""
+    return os.getenv("DISCORD_TOKEN", "").strip() or config_token
+
+
+token = _core_discord_token(config.get("TOKEN", ""))
 if not token:
-    raise RuntimeError(f"TOKEN missing from DISCORD_TOKEN env var and {CONFIG_FILE}")
+    raise RuntimeError("Core token missing; set CORE_DISCORD_TOKEN (DISCORD_TOKEN fallback requires no server bot)")
 
 CSN_REPORT_CHANNEL_ID = int(config.get("CSN_REPORT_CHANNEL_ID", 0))
 
@@ -5246,6 +5255,18 @@ async def _process_csn_attachment(attachment: discord.Attachment, report_channel
         # flow through txn ingest and hive payout like any other.
         _pf_items, _pf_income, _pf_spent, period_from, period_to = _parse_export_csv(csv_text)
         txns = _parse_period_transactions(csv_text)
+        # A bad row used to vanish without a word. The good rows still book (dedup makes a corrected
+        # re-export safe); the channel is told which lines were left out and why.
+        _dropped = _csn_row_problems(csv_text)
+        if _dropped:
+            try:
+                await report_channel.send(
+                    f"{filename}: {len(_dropped)} line(s) not booked, the other rows go through as usual. "
+                    + "; ".join(_dropped[:15]) + (f"; and {len(_dropped) - 15} more" if len(_dropped) > 15 else "")
+                    + ". Fix them and export again: sales already booked are not booked twice.",
+                    allowed_mentions=discord.AllowedMentions.none())
+            except Exception as _de:
+                log.warning("[csn] dropped-lines notice failed: %s", _de)
         items, income, spent = {}, 0.0, 0.0
         period_str = f" — {period_from} → {period_to}" if period_from and period_to else ""
         title = f"📊 CSN Sales Report{period_str}"
@@ -6553,8 +6574,7 @@ async def on_ready():
                       "INVESTOR_CHAT_CHANNEL_ID": INVESTOR_CHAT_CHANNEL_ID,
                       "FUTURES_CHANNEL_ID": FUTURES_CHANNEL_ID,
                       "NETWORK_FORUM_CHANNEL_ID": NETWORK_FORUM_CHANNEL_ID,
-                      "LOAN_PROPOSALS/announce": _env_int("ANNOUNCE_CHANNEL_ID",
-                                                          1500543188018921512)},
+                      "LOAN_PROPOSALS/announce": _announce_channel_id()},
             notes=["ADMIN_GUILD_ID unset = every command syncs GLOBALLY"
                    if not ADMIN_GUILD_ID else "admin split active"])
     except Exception as _cce:
@@ -8685,8 +8705,114 @@ def _find_latest_csv(pattern_name: str) -> Optional[str]:
     return files[-1] if files else None
 
 
+# File names the bot ingests as CSN transport. uls_quickshop_*.csv is the ULS mod's
+# QuickShop-Hikari "View purchase history" export (V Tech market): a per-sale file with the
+# same columns as a CSN period export (actor, quantity, item, amount_coins, timestamp_iso,
+# sale_uid, item_raw, sale_date, occ) plus store/qs_total/qs_tax/qs_net.
+CSN_TRANSPORT_MARKERS = ("csn_monthly", "csn_export", "csn_stock", "uls_quickshop")
+
+
+def _is_csn_transport_name(filename: str) -> bool:
+    name = (filename or "").lower()
+    return name.endswith(".csv") and any(k in name for k in CSN_TRANSPORT_MARKERS)
+
+
+def _csn_route(filename: str):
+    """"test" for the ULS mod's TEST export (uls_quickshop_TEST_*.csv: parsed, never counted),
+    "csn" for any other CSN transport file, None for anything else."""
+    name = (filename or "").lower()
+    if not _is_csn_transport_name(name):
+        return None
+    return "test" if name.startswith("uls_quickshop_test_") else "csn"
+
+
+def _csn_row_problems(csv_text: str) -> list:
+    """`line N: why` for every data row `_parse_period_transactions` drops, in the same order of checks
+    (time/item, then quantity, then price), so the bot can name them instead of losing them silently."""
+    out, header = [], None
+    for n, row in enumerate(csv.reader(io.StringIO(csv_text or "")), 1):
+        if not row or (row[0] or "").strip().startswith("#"):
+            continue
+        if (row[0] or "").strip() == "actor":
+            header = row
+            continue
+        if header is None:
+            continue
+        rec = {header[i]: (row[i] if i < len(row) else "").strip() for i in range(len(header))}
+        ts, item = rec.get("timestamp_iso", ""), rec.get("item", "")
+        if not ts or len(ts) < 10:
+            out.append(f"line {n}: time {ts[:20]!r} is not a date")
+        elif not item:
+            out.append(f"line {n}: no item")
+        else:
+            try:
+                int(rec.get("quantity") or "0")
+            except ValueError:
+                out.append(f"line {n}: quantity {rec.get('quantity', '')[:20]!r} is not a whole number")
+                continue
+            try:
+                float((rec.get("amount_coins") or "0").replace(",", ""))
+            except ValueError:
+                out.append(f"line {n}: price {rec.get('amount_coins', '')[:20]!r} is not a number")
+    return out
+
+
+def _csn_test_problem(csv_text: str):
+    """Why a TEST file must be refused whole, or None. Stricter than the real ingest, which books the good
+    rows and names the dropped ones: a TEST import exists to show the file is right, so one bad row fails it."""
+    if not (csv_text or "").strip():
+        return "the file is empty"
+    need = ("actor", "verb", "quantity", "item", "amount_coins", "timestamp_iso")
+    for n, row in enumerate(csv.reader(io.StringIO(csv_text)), 1):
+        if not row or (row[0] or "").strip().startswith("#"):
+            continue
+        if (row[0] or "").strip() != "actor":
+            return f"no header line (line {n} should start with actor,seller,verb,quantity,item,amount_coins)"
+        missing = [c for c in need if c not in row]
+        if missing:
+            return "the header has no " + ", ".join(missing)
+        break
+    else:
+        return "no header line"
+    problems = _csn_row_problems(csv_text)
+    return problems[0] if problems else None
+
+
+async def ingest_csn_test(attachment, channel, bound_market_id=None) -> int:
+    """A TEST export: same parser as a real one, rows kept in csn_test_transactions only.
+    No income, history, share price, dividends, fees, payouts or DMs. Posts one line back.
+    A file with any bad row is refused whole; a row already booked (same sale signature) is skipped."""
+    import Restocker_db
+    none = discord.AllowedMentions.none()
+    try:
+        text = (await attachment.read()).decode("utf-8", errors="replace")
+        problem = _csn_test_problem(text)
+        if problem:
+            raise ValueError(problem + "; nothing booked")
+        rows = _parse_period_transactions(text)
+        market_id = (_extract_market_info(text)[0] or bound_market_id or "").strip()
+        if not market_id:
+            raise ValueError("no market in the file and the channel is not bound; nothing booked")
+        if not rows:
+            raise ValueError("no sale rows; nothing booked")
+        n = Restocker_db.add_csn_test_rows(market_id, rows, attachment.filename)
+    except Exception as e:
+        log.warning("[csn test] %s failed: %s", getattr(attachment, "filename", "?"), e)
+        await channel.send(f"TEST import failed: {str(e)[:200]}", allowed_mentions=none)
+        return 0
+    name = ((_get_market(market_id) or {}).get("name") or market_id)
+    dup = len(rows) - n
+    log.info("[csn test] %s: %d new, %d already booked, for %s", attachment.filename, n, dup, market_id)
+    count = f"{n} row(s)" if not dup else f"{n} new, {dup} already booked"
+    await channel.send(f"TEST import OK: {count} for {name}, kept apart. "
+                       "Not counted: no income, history, price, payouts or DMs.", allowed_mentions=none)
+    return n
+
+
 def _detect_csv_type(csv_text: str, filename: str = "") -> str:
     name = filename.lower()
+    if "uls_quickshop" in name:
+        return "export"
     if "csn_monthly" in name:
         return "monthly"
     if "csn_export" in name:
@@ -8787,6 +8913,8 @@ def _parse_period_transactions(csv_text: str) -> list:
             "sale_date": (rec.get("sale_date") or "").strip() or ts[:10],
             "occ":    occ,
             "sale_uid": uid or None,
+            # QuickShop rows carry no seller; the store line is what names the shop (not in the signature).
+            "store":  (rec.get("store") or "").strip(),
         })
     if dropped_no_ts:
         # These used to vanish silently — rows with a blank/short timestamp can't be
@@ -11168,6 +11296,11 @@ def _apply_market_registry_20260727() -> None:
         ("sancta",           "Sancta",            "1531333510378422353", "1478196512818462861"),
         ("amazonia",         "Amazonia",          "1510384815093059805", "1080404147368628254"),
         ("bnl",              "BNL",               "1510943667597348994", "219181322529144833"),
+        # V Tech (guild 1567144831271047213): the ULS mod's QuickShop sales channel comes from
+        # bot_config VTECH_SALES_CHANNEL_ID (set by channel_ids.json, changeable with /config).
+        # None = leave the market's current channel alone.
+        ("vtech",            "V Tech",            (str(_db.get_config("VTECH_SALES_CHANNEL_ID") or "").strip() or None),
+         "1203738126850461738"),
     ]
     created, updated, failed = [], [], []
     try:
@@ -11184,7 +11317,7 @@ def _apply_market_registry_20260727() -> None:
                 ex = conn.execute("SELECT market_id FROM markets WHERE market_id=?", (mid,)).fetchone()
                 if ex:
                     conn.execute(
-                        "UPDATE markets SET owner_id=?, report_channel_id=?, "
+                        "UPDATE markets SET owner_id=?, report_channel_id=COALESCE(?, report_channel_id), "
                         "name=CASE WHEN name IS NULL OR name='' THEN ? ELSE name END "
                         "WHERE market_id=?", (owner, chan, name, mid))
                     updated.append(mid)
@@ -21051,6 +21184,50 @@ CONFIGURABLE_CHANNELS = {
 }
 
 
+CHANNEL_IDS_FILE = "channel_ids.json"
+
+
+def _apply_channel_ids_file(_db, path=None) -> int:
+    """channel_ids.json (shipped with the code) holds the server's channel ids. Each new version of
+    the file is written into bot_config once (keyed by its sha256), so /config can still re-point a
+    channel afterwards and a later restart does not undo that; editing the file wins again.
+    "0" switches that post off. Keys starting with "_" are notes. Returns how many keys it wrote."""
+    import hashlib as _hl, json as _json
+    path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), CHANNEL_IDS_FILE)
+    try:
+        raw = open(path, "rb").read()
+    except OSError:
+        return 0
+    sha = _hl.sha256(raw).hexdigest()
+    try:
+        if _db.get_config("CHANNEL_IDS_FILE_SHA") == sha:
+            return 0
+        ids = {k: str(v).strip() for k, v in _json.loads(raw.decode("utf-8")).items() if not k.startswith("_")}
+        bad = [k for k, v in ids.items() if not v.isdigit()]
+        if bad:
+            raise ValueError("not a channel id: " + ", ".join(bad))
+        for k, v in ids.items():
+            _db.set_config(k, v)
+        _db.set_config("CHANNEL_IDS_FILE_SHA", sha)
+        log.info("[config] %s applied: %s", CHANNEL_IDS_FILE, ", ".join(f"{k}={v}" for k, v in ids.items()))
+        return len(ids)
+    except Exception as e:
+        log.error("[config] %s not applied: %s", CHANNEL_IDS_FILE, e)
+        return 0
+
+
+def _announce_channel_id() -> int:
+    """ANNOUNCE_CHANNEL_ID from /config (or channel_ids.json), else the env, else the old default."""
+    try:
+        import Restocker_db as _db
+        v = str(_db.get_config("ANNOUNCE_CHANNEL_ID") or "").strip()
+        if v.isdigit():
+            return int(v)
+    except Exception:
+        pass
+    return _env_int("ANNOUNCE_CHANNEL_ID", 1500543188018921512)
+
+
 def _apply_config_overrides() -> None:
     """Apply DB-stored /config overrides over the .env defaults for the
     server-specific IDs, so channels can be rebound without editing .env.
@@ -21058,10 +21235,25 @@ def _apply_config_overrides() -> None:
     global WORKER_CHANNEL_ID, WELCOME_CHANNEL_ID, TICKETS_CATEGORY_ID
     global FUNDS_REPORT_CHANNEL_ID, FUNDS_REPORT_GUILD_ID, WEB_ORDERS_CHANNEL_ID, CSN_REPORT_CHANNEL_ID
     global FUTURES_CHANNEL_ID, NETWORK_FORUM_CHANNEL_ID, NETWORK_INVITE_URL, NETWORK_AUTOPOST
+    global DIVIDEND_REPORTS_CHANNEL_ID, INVESTOR_CHAT_CHANNEL_ID
     try:
         import Restocker_db as _db
     except Exception:
         return
+    _apply_channel_ids_file(_db)
+    # A host with no Discord access to /config (fresh server) can drop data/config_rebind.json:
+    # {key: value} written into bot_config once, then renamed so it never re-applies.
+    import json as _json
+    _rebind = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "config_rebind.json")
+    if os.path.isfile(_rebind):
+        try:
+            with open(_rebind, encoding="utf-8") as f:
+                for k, v in _json.load(f).items():
+                    _db.set_config(k, v)
+            os.replace(_rebind, _rebind[:-5] + ".applied")
+            log.info("[config] rebind file applied")
+        except Exception as e:
+            log.error("[config] rebind file failed: %s", e)
     def _ov(key, cur):
         try:
             v = _db.get_config(key)
@@ -21083,6 +21275,8 @@ def _apply_config_overrides() -> None:
     FUTURES_CHANNEL_ID      = _ov("FUTURES_CHANNEL_ID", FUTURES_CHANNEL_ID)
     CSN_REPORT_CHANNEL_ID   = _ov("CSN_REPORT_CHANNEL_ID", CSN_REPORT_CHANNEL_ID)
     NETWORK_FORUM_CHANNEL_ID = _ov("NETWORK_FORUM_CHANNEL_ID", NETWORK_FORUM_CHANNEL_ID)
+    DIVIDEND_REPORTS_CHANNEL_ID = _ov("DIVIDEND_REPORTS_CHANNEL_ID", DIVIDEND_REPORTS_CHANNEL_ID)
+    INVESTOR_CHAT_CHANNEL_ID = _ov("INVESTOR_CHAT_CHANNEL_ID", INVESTOR_CHAT_CHANNEL_ID)
     NETWORK_INVITE_URL      = _ov_str("NETWORK_INVITE_URL", NETWORK_INVITE_URL)
     _na = _db.get_config("NETWORK_AUTOPOST")
     if _na not in (None, ""):
@@ -21150,7 +21344,7 @@ async def _main():
         asyncio.create_task(_web.start_webserver(web_port))
     if os.getenv("CLOUDFLARE_TUNNEL", "1") != "0":
         _start_cloudflared(web_port)
-    token = os.getenv("DISCORD_TOKEN")
+    token = _core_discord_token(config.get("TOKEN", ""))
     if not token:
         print("❌ DISCORD_TOKEN not set.", flush=True)
         return
@@ -21158,7 +21352,7 @@ async def _main():
     # AI still has set_alias / remove_alias / list_aliases for the rare manual fix.
     for _ext in ("cogs.loyalty", "cogs.admin", "cogs.market", "cogs.stock",
                  "cogs.shop", "cogs.orders", "cogs.money", "cogs.reports", "cogs.misc",
-                 "cogs.loops", "cogs.events", "cogs.config", "cogs.team",  
+                 "cogs.loops", "cogs.events", "cogs.cities_sales", "cogs.config", "cogs.team",  
                  "cogs.devassist", "cogs.hive", "cogs.lands", "cogs.bonds", "cogs.voting",
                  "cogs.land_exchange",
                  # EarthMC shop sales via the official API (earthmc_feed). Runs in
@@ -21184,7 +21378,7 @@ async def _main():
     # sync split keeps it admin-guild-only and it costs ZERO public command surface.
     try:
         import announce as _announce
-        _announce.DEFAULT_CHANNEL_ID = _env_int("ANNOUNCE_CHANNEL_ID", 1500543188018921512)
+        _announce.DEFAULT_CHANNEL_ID = _announce_channel_id()
         _announce.FOOTER = os.getenv("ANNOUNCE_FOOTER", "").strip()
         _announce.install_commands(bot.tree)
     except Exception as e:
@@ -21216,8 +21410,8 @@ async def _main():
                         _probe_delay = min(_probe_delay * 2, 900)
                         continue
                     if _pr.status in (401, 403):
-                        log.error("Pre-flight auth error %s — check DISCORD_TOKEN. Aborting.", _pr.status)
-                        return
+                        log.error("Pre-flight auth error %s — check DISCORD_TOKEN; web remains available.", _pr.status)
+                        await asyncio.Event().wait()
                     log.warning("Pre-flight status %s — proceeding to connect anyway.", _pr.status)
                     break
         except Exception as _pe:

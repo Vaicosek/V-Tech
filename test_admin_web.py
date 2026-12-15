@@ -50,6 +50,10 @@ for p in (HERE, CORE, BUILD):
         sys.path.insert(0, p)
 
 LIVE_DB = "/home/claude/restocker_live.db"
+import os as _os, sys as _sys  # noqa: E402
+if not _os.path.exists(LIVE_DB):
+    print("SKIP: the production database copy /home/claude/restocker_live.db is not on this PC")
+    _sys.exit(0)
 
 FAILS: list = []
 PASSES: list = []

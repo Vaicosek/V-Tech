@@ -358,8 +358,14 @@ def _conn() -> sqlite3.Connection:
     transaction behaviour for every other Restocker caller on that thread.
     """
     conn = getattr(_local, "conn", None)
+    path = _db_path()
+    if conn is not None and getattr(_local, "path", path) != path and not conn.in_transaction:
+        # DB_PATH was re-pointed (tests do, per test): never keep writing to the old file.
+        _discard_conn(conn)
+        conn = None
     if conn is None:
-        conn = sqlite3.connect(_db_path(), check_same_thread=False, isolation_level=None)
+        _local.path = path
+        conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         # Longer than Restocker's 5s: a v2 write may queue behind a bot-loop

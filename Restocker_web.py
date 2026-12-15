@@ -6,6 +6,7 @@ back to the bot loop). Set WEB_PORT in .env.
 from __future__ import annotations
 
 import json
+import site_sections
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1588,7 +1589,9 @@ async def _handle_report(request):
                                 a=_h.escape(str(c.get("actor") or "?")), s=float(c.get("spent") or 0),
                                 u=int(c.get("units") or 0), t=int(c.get("txns") or 0)) for c in tops)
                             + "</tbody></table>")
-            extra = ("<h2 style='font-size:15px;margin:22px 0 6px'>Sales by day</h2>"
+            extra = (f"<p style='margin:14px 0 0'><a href='/sales/{_h.escape(mid)}'>Shop sales: items, "
+                     "stock and every sale</a></p>"
+                     "<h2 style='font-size:15px;margin:22px 0 6px'>Sales by day</h2>"
                      "<div style='display:flex;align-items:flex-end;gap:3px;height:90px;"
                      "margin-bottom:12px'>" + bars + "</div>"
                      "<table><thead><tr><th>Day</th><th>Income</th><th>Units</th>"
@@ -5892,6 +5895,43 @@ def start_webserver_thread(port: int = 8080):
     threading.Thread(target=_run, name="webserver", daemon=True).start()
 
 
+async def _handle_ops(request):
+    if not os.environ.get("OPS_TOKEN"):
+        return web.json_response({"error": "not found"}, status=404)
+    from aiohttp import ClientSession, ClientTimeout, ClientError
+    from yarl import URL
+    try:
+        body = bytearray()
+        async for chunk in request.content.iter_chunked(1024 * 1024):
+            body.extend(chunk)
+            if len(body) > 64 * 1024 * 1024:
+                raise web.HTTPRequestEntityTooLarge(max_size=64 * 1024 * 1024, actual_size=len(body))
+        headers = {k: v for k, v in request.headers.items() if k.lower().startswith("x-ops-")}
+        async with ClientSession(timeout=ClientTimeout(total=60)) as session:
+            async with session.request(request.method,
+                    URL("http://127.0.0.1:9402" + request.raw_path, encoded=True),
+                    headers=headers, data=body, allow_redirects=False) as response:
+                return web.Response(status=response.status, body=await response.read(),
+                                    headers={"Content-Type": response.headers.get("Content-Type", "application/json"),
+                                             "Cache-Control": "no-store"})
+    except (ClientError, TimeoutError):
+        return web.json_response({"error": "ops unavailable"}, status=503)
+
+
+def make_site_sections_mw():
+    """Build the visibility boundary without starting or importing the bot."""
+    @web.middleware
+    async def _site_sections_mw(request, handler):
+        hidden = site_sections.is_hidden(request.path) or (
+            request.path == "/" and site_sections.nav_key_hidden("hub"))
+        if hidden:
+            if request.method in ("GET", "HEAD") and not request.path.startswith("/api/"):
+                raise web.HTTPFound(site_sections.LANDING)
+            return web.json_response({"error": "not found"}, status=404)
+        return await handler(request)
+    return _site_sections_mw
+
+
 async def start_webserver(port: int = 8080):
     """Start the web server as a long-running background coroutine."""
     if not _AIOHTTP_AVAILABLE:
@@ -5902,7 +5942,7 @@ async def start_webserver(port: int = 8080):
 
     @web.middleware
     async def _rate_limit_mw(request, handler):
-        if not request.path.startswith("/api/bank/"):
+        if not request.path.startswith(("/api/bank/", "/ops/")):
             ip = (request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
                   or (request.remote or "unknown"))
             now = _t.time()
@@ -5920,7 +5960,8 @@ async def start_webserver(port: int = 8080):
             _REQ_HITS[ip] = recent
         return await handler(request)
 
-    app = web.Application(middlewares=[_rate_limit_mw])
+    app = web.Application(middlewares=[make_site_sections_mw(), _rate_limit_mw])
+    app.router.add_route("*", "/ops/{tail:.*}", _handle_ops)
     from cities_feed import register_cities_routes
     register_cities_routes(app)
     # Terminal redesign: every section is its own page. The old SPA stays at
@@ -5983,6 +6024,8 @@ async def start_webserver(port: int = 8080):
     app.router.add_post("/api/network/land/config", _handle_network_land_config)
     app.router.add_get("/report/{market}/{month}", _handle_report)
     app.router.add_get("/report/{market}",         _handle_report)
+    import market_sales_web
+    market_sales_web.register(app)                 # /sales/<market>: per-sale shop sales (V Tech QuickShop)
     app.router.add_get("/shares/{market}",         _handle_shares)
     app.router.add_get("/exchange",      _handle_exchange_page)
     app.router.add_get("/health",        _handle_health)
@@ -6066,19 +6109,21 @@ async def start_webserver(port: int = 8080):
 
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
-    site4 = web.TCPSite(runner, "0.0.0.0", port)
-    site6 = web.TCPSite(runner, "::", port)
+    host = os.environ.get("WEB_HOST", "0.0.0.0")
+    site4 = web.TCPSite(runner, host, port)
+    site6 = web.TCPSite(runner, "::", port) if host == "0.0.0.0" else None
     await site4.start()
     try:
-        await site6.start()
+        if site6 is not None:
+            await site6.start()
     except Exception:
         pass
-    print(f"🌐  Web server running on http://0.0.0.0:{port}")
+    print(f"🌐  Web server running on http://{host}:{port}")
     print("     Endpoints: /  /api/items  /api/markets  /api/earnings  /api/prices  /api/stocks  /health")
 
     try:
         while True:
             import asyncio as _asyncio
             await _asyncio.sleep(3600)
-    except Exception:
+    finally:
         await runner.cleanup()

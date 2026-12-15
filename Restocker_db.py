@@ -459,7 +459,26 @@ CREATE TABLE IF NOT EXISTS csn_transactions (
     coins       REAL NOT NULL DEFAULT 0,
     sale_ts     TEXT NOT NULL,             -- absolute ISO instant reconstructed by the mod
     sale_day    TEXT NOT NULL,             -- YYYY-MM-DD, indexed for day rollups
-    recorded_at TEXT NOT NULL DEFAULT (datetime('now'))
+    recorded_at TEXT NOT NULL DEFAULT (datetime('now')),
+    shop        TEXT                       -- the CSV's store line (QuickShop has no seller); display only
+);
+-- TEST imports (uls_quickshop_TEST_*.csv): parsed like a real export, kept here and nowhere else,
+-- so no total, history, price, payout or DM ever sees them (2026-11-14).
+CREATE TABLE IF NOT EXISTS csn_test_transactions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    market_id   TEXT NOT NULL,
+    actor       TEXT,
+    verb        TEXT,
+    item        TEXT,
+    qty         INTEGER,
+    coins       REAL,
+    sale_ts     TEXT,
+    sale_date   TEXT,
+    source_file TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    sig         TEXT,                     -- csn_sig.sale_sig: the same file posted twice books once
+    seller      TEXT,
+    store       TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_csn_txn_day    ON csn_transactions(market_id, sale_day);
 CREATE INDEX IF NOT EXISTS idx_csn_txn_actor  ON csn_transactions(market_id, actor);
@@ -1231,6 +1250,20 @@ def _migrate(conn: sqlite3.Connection) -> None:
         except sqlite3.OperationalError:
             pass
 
+    # TEST imports dedup on the real ingest's sale signature (2026-11-14 live tests).
+    for _sql in ("ALTER TABLE csn_test_transactions ADD COLUMN sig TEXT",
+                 "ALTER TABLE csn_test_transactions ADD COLUMN seller TEXT",
+                 "ALTER TABLE csn_test_transactions ADD COLUMN store TEXT",
+                 "ALTER TABLE csn_transactions ADD COLUMN shop TEXT"):
+        try:
+            conn.execute(_sql)
+        except sqlite3.OperationalError:
+            pass
+    try:
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_csn_test_sig ON csn_test_transactions(market_id, sig)")
+    except sqlite3.OperationalError:
+        pass
+
     # Hive dedup, now split by SOURCE, because the two sources can answer "is this the
     # same sale?" with very different confidence.
     #
@@ -1359,6 +1392,20 @@ def _migrate(conn: sqlite3.Connection) -> None:
         pass
 
 
+#: Display-name renames, applied once at startup: (market_id, old name, new name). Only an exact
+#: old name is changed, so a name an owner set later is never overwritten.
+MARKET_RENAMES = (
+    ("vtech", "V Tech Hives", "V Tech"),   # John 2026-11-14: "it's v tech"
+)
+
+
+def _rename_markets(conn) -> int:
+    n = 0
+    for mid, old, new in MARKET_RENAMES:
+        n += conn.execute("UPDATE markets SET name=? WHERE market_id=? AND name=?", (new, mid, old)).rowcount
+    return n
+
+
 def init_db():
     """Create all tables if they don't exist, then run migrations."""
     with db() as conn:
@@ -1366,6 +1413,7 @@ def init_db():
         _migrate(conn)
         conn.execute("INSERT OR IGNORE INTO platform_balance (id, balance) VALUES (1, 0)")
         conn.execute("INSERT OR IGNORE INTO hive_active_batch (id, batch_id) VALUES (1, NULL)")
+        _rename_markets(conn)
     # Subsystems that own their own DDL. They bootstrap themselves lazily anyway
     # (ensure_schema() is idempotent), so this is only to have the tables in place
     # before the first panel renders. Imported here rather than at module scope:
@@ -4630,6 +4678,37 @@ def _utcnow_iso(minutes_ago: int = 0) -> str:
     return (_dt.now(_tz.utc) - _td(minutes=minutes_ago)).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def add_csn_test_rows(market_id: str, rows: list, source_file: str) -> int:
+    """Store a TEST import's parsed rows in csn_test_transactions only. Returns how many were NEW.
+
+    Deduped like a real export: csn_sig.sale_sig (buyer, item, pieces, price, day, occ), so posting the
+    same file twice books it once."""
+    import csn_sig
+    rows = csn_sig.assign_occurrences([dict(r) for r in rows])
+    with db() as conn:
+        before = conn.total_changes
+        conn.executemany(
+            "INSERT OR IGNORE INTO csn_test_transactions (market_id, actor, verb, item, qty, coins, sale_ts, "
+            "sale_date, source_file, sig, seller, store) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            [(str(market_id), r.get("actor"), r.get("verb"), r.get("item"), int(r.get("qty") or 0),
+              float(r.get("coins") or 0), r.get("sale_ts"), r.get("sale_date"), str(source_file),
+              csn_sig.sig_for_row(r), r.get("seller") or "", r.get("store") or "") for r in rows])
+        return conn.total_changes - before
+
+
+def delete_csn_test_rows(market_id: str) -> int:
+    """Clear a market's TEST imports (they are in no total, so nothing else changes)."""
+    with db() as conn:
+        return conn.execute("DELETE FROM csn_test_transactions WHERE market_id=?", (str(market_id),)).rowcount
+
+
+def get_csn_test_rows(market_id: str, limit: int = 10) -> list:
+    with db() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT * FROM csn_test_transactions WHERE market_id=? ORDER BY id DESC LIMIT ?",
+            (str(market_id), int(limit)))]
+
+
 def add_csn_transactions_detailed(market_id: str, rows: list) -> tuple:
     """Bulk-insert per-transaction sales. Returns (new_count, new_rows).
 
@@ -4668,6 +4747,15 @@ def add_csn_transactions_detailed(market_id: str, rows: list) -> tuple:
 
     import csn_sig
     csn_sig.assign_occurrences(rows)
+    # The store line is display only (who owns the shop when the CSV has no seller); keyed by the same
+    # signature csn_ingest stores, so it never takes part in dedup.
+    shop_by_sig = {}
+    for _r in rows:
+        try:
+            if _r.get("store"):
+                shop_by_sig[csn_sig.sig_for_row(_r)] = str(_r["store"])
+        except Exception:
+            pass
     landed = csn_ingest_record(market_id, rows)
     if landed["bad"]:
         log.warning("[csn ingest] %s: %d row(s) could not be signed and were NOT "
@@ -4692,8 +4780,8 @@ def add_csn_transactions_detailed(market_id: str, rows: list) -> tuple:
                 cur = conn.execute("""
                     INSERT OR IGNORE INTO csn_transactions
                         (market_id, actor, seller, verb, item, qty, coins, sale_ts,
-                         sale_day, sale_uid)
-                    VALUES (?,?,?,?,?,?,?,?,?,?)
+                         sale_day, sale_uid, shop)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)
                 """, (str(market_id),
                       # DISPLAY names, not the canonical ones. This table feeds the
                       # per-customer ledger and the website; a customer called
@@ -4702,7 +4790,7 @@ def add_csn_transactions_detailed(market_id: str, rows: list) -> tuple:
                       src["actor_display"] or src["actor"],
                       src["seller_display"] or src["seller"], src["verb"],
                       src["item_display"] or src["item_raw"], int(src["qty"]),
-                      coins, ts, src["sale_date"], src["sig"]))
+                      coins, ts, src["sale_date"], src["sig"], shop_by_sig.get(src["sig"])))
                 # An IGNOREd insert means some index in csn_transactions overruled
                 # the signature. That used to be invisible — the row vanished and the
                 # coins with it. Settle it as 'skip', not 'done', and say so: 'done'

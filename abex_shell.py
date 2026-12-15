@@ -56,6 +56,20 @@ except Exception:  # terms_web must never be able to take the site down
 _FOOTER_HTML = ('<footer class="sitefoot"><p>' + _h.escape(_FOOTER_LINE)
                 + ' <a href="/terms">Terms</a>.</p></footer>')
 
+
+def _home_href() -> str:
+    """The wordmark goes to the hub, or to the tracker while the hub is hidden (SITE_SECTIONS)."""
+    import site_sections
+    return site_sections.LANDING if site_sections.nav_key_hidden("hub") else "/hub"
+
+
+def _footer_html() -> str:
+    """The notice always shows; the Terms link only while /terms is not hidden (SITE_SECTIONS)."""
+    import site_sections
+    line = _FOOTER_LINE.replace("Abex Tech", site_sections.brand())
+    terms = "" if site_sections.nav_key_hidden("terms") else ' <a href="/terms">Terms</a>.'
+    return '<footer class="sitefoot"><p>' + _h.escape(line) + terms + '</p></footer>'
+
 _FOOTER_CSS = """
 /* The wordmark-over-hairline-over-tagline masthead was drawn for a 326px column
    and there is no column any more. In a 40px bar it is a wordmark; the rule and
@@ -198,10 +212,15 @@ def nav_parts(active: str, staff: bool, available=None, prefix: str = "",
     since no sub-key is ever a registered SECTION, it dropped all of them: the
     nav has not expanded anywhere since it was written.
     """
+    import site_sections
+
     root = active.split(".")[0]
     out, sub_out = [], []
     groups = NAV + ([STAFF_NAV] if staff else [])
     for label, items in groups:
+        items = [it for it in items if not site_sections.nav_key_hidden(it[0])]
+        if not items:
+            continue
         if available is not None:
             items = [it for it in items if it[0].split(".")[0] in available]
             if not items:
@@ -253,6 +272,8 @@ def nav_parts(active: str, staff: bool, available=None, prefix: str = "",
             kids = (subs or {}).get(key, _subs)
             if kids and key.split(".")[0] == root:
                 for skey, stext, shref, smeta in kids:
+                    if site_sections.nav_key_hidden(skey):
+                        continue
                     if not str(shref).startswith("#") and (
                             paths is not None and skey not in paths):
                         # The parent is somewhere else than the design assumed,
@@ -269,6 +290,11 @@ def nav_parts(active: str, staff: bool, available=None, prefix: str = "",
                         f'href="{prefix}{shref}"{scur}>'
                         f'{_h.escape(stext)}</a>')
         out.append("</div>")
+    allowed = site_sections.enabled()
+    if allowed is not None and "sales" in allowed:
+        current = ' aria-current="page"' if active == "sales" else ""
+        out.append(f'<a class="navitem" data-k="sales" '
+                   f'href="{site_sections.LANDING}"{current}>V Tech sales</a>')
     strip = ('<nav class="subnav" aria-label="Sections of this page">'
              + "".join(sub_out) + "</nav>") if sub_out else ""
     return "".join(out), strip
@@ -364,6 +390,8 @@ def render(active: str, body: str, *, title: str = "", who=None, stats=None,
         who_html = (f'<div class="who">{_h.escape(str(name))}, '
                     f'{_h.escape(str(role))}</div>')
     page_title = title or active.split(".")[0].title()
+    import site_sections
+    brand = site_sections.brand()
     # Built before the template: an f-string cannot nest one of its own quote
     # style, and Python 3.11 is what this runs on.
     # The viewer's name lives in the TOP BAR now, flush right, where every
@@ -379,7 +407,7 @@ def render(active: str, body: str, *, title: str = "", who=None, stats=None,
     return f"""<!DOCTYPE html>
 <html lang="en" data-domain="{dom}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{_h.escape(page_title)} &middot; Abex Tech</title>
+<title>{_h.escape(page_title if page_title == brand else f"{page_title} · {brand}").replace("·", "&middot;")}</title>
 <link rel="icon" type="image/png" href="{FAVICON_SRC}">
 {FONTS_LINK}
 <style>{THEME_CSS}</style>
@@ -388,7 +416,7 @@ def render(active: str, body: str, *, title: str = "", who=None, stats=None,
 </head><body data-domain="{dom}">
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="{prefix or '/hub'}"><span class="wordmark">Abex Tech</span></a>
+    <a class="brand" href="{prefix or _home_href()}"><span class="wordmark">{_h.escape(brand)}</span></a>
     <button class="navtoggle" type="button" aria-expanded="false" aria-controls="navtree">
       <span class="chev">&#9662;</span> {_h.escape(page_title)}
     </button>
@@ -399,7 +427,7 @@ def render(active: str, body: str, *, title: str = "", who=None, stats=None,
 <div class="col">
   {head_row}
   <main>{_place_subnav(body, nav_strip)}</main>
-  {_FOOTER_HTML}
+  {_footer_html()}
   {dock_html}
 </div>
 {tail}

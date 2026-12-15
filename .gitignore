@@ -181,3 +181,10 @@ review-*/
 .reviews/
 data/cities/
 DEPLOYMENT-PRIVATE-PATHS.txt
+
+# panel password for deploy_panel.py (never commit)
+panel_pw.txt
+panel_api.txt
+
+# Local Cities feed keys saved by ops.py
+feed_keys/

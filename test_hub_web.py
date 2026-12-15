@@ -207,6 +207,8 @@ def _install_stubs(db_path: str, calls: Calls, sessions: dict) -> None:
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
+    saved = {n: sys.modules.get(n) for n in ("ledger_v2", "Restocker_db", "Restocker_main",
+                                             "Restocker_web", "hub_web")}
     db_path = str(tmp_path / "restocker.db")
     _build_db(db_path)
     calls = Calls()
@@ -225,8 +227,16 @@ def env(tmp_path, monkeypatch):
     sessions[token] = {"user_id": USER_ID, "name": USER_NAME, "csrf": "test-csrf",
                        "expires": 9_999_999_999}
 
-    return types.SimpleNamespace(hub=hub_web, db_path=db_path, calls=calls,
-                                 sessions=sessions, token=token)
+    yield types.SimpleNamespace(hub=hub_web, db_path=db_path, calls=calls,
+                                sessions=sessions, token=token)
+
+    # The stubs above replace real modules in sys.modules; put the real ones back so
+    # the rest of the run does not inherit a fake Restocker_web / ledger_v2 / Restocker_db.
+    for name, real in saved.items():
+        if real is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = real
 
 
 @pytest_asyncio.fixture()
@@ -250,7 +260,12 @@ def _login(cl, env):
 
 @pytest.mark.asyncio
 async def test_logged_out_page_refused(client, env):
+    # The markets list is public now (public facts about the economy, see h_markets);
+    # a single market's page is still refused, and no personal figure leaks either way.
     r = await client.get("/hub/markets")
+    assert r.status == 200
+    assert "48,200" not in await r.text()
+    r = await client.get(f"/hub/markets/{MARKET_ID}")
     body = await r.text()
     assert r.status == 401
     assert "Sign in" in body
@@ -297,7 +312,7 @@ async def test_logged_in_page_renders_real_figures(client, env):
     # Dates a person reads, not the ISO timestamp the ledger stored.
     assert "expires 1 Sep 2026" in body
     assert "2026-09-01T00:00:00Z" not in body
-    assert "reserved by 2 things" in body
+    assert "What is holding your coins" in body
 
     # A released hold is not held, and another user's hold is not mine.
     assert "Lot 12 outbid" not in body
@@ -305,12 +320,12 @@ async def test_logged_in_page_renders_real_figures(client, env):
 
     # Savings/net have no source in this schema, so they are absent, not zeroed.
     assert "Net position" not in body
-    assert "Savings and net position need Abex Bank" in body
+    assert "need Abex Bank" not in body   # the strip carries no section's connection status
 
-    # Markets figures from the exchange snapshot + the user's real holding.
-    assert "VTEC" in body
-    assert "1,240.00" in body                        # mid price
-    assert f"{int(MY_SHARES * SHARE_PRICE):,}" in body   # 22,320 portfolio value
+    # The markets figures are no longer this page's: /hub/markets is the live canvas screen
+    # (abex_live registry, covered by tests/test_live_screen_coverage.py), not the stubbed
+    # exchange snapshot this harness feeds. Here it is enough that the screen is served.
+    assert "Markets" in body
 
     # Theme is served, and there is no emoji anywhere on the page. Warm Feel sets
     # both text and figures in Georgia, so there is no webfont to check for — what
@@ -318,7 +333,7 @@ async def test_logged_in_page_renders_real_figures(client, env):
     assert "tabular-nums" in body
     assert "--ground" in body
     assert "border-radius" not in body.split("</style>")[0].replace(
-        "border-radius:50%", "")   # only status dots are round
+        "border-radius:50%", "").replace("border-radius:0", "")   # only status dots are round
     assert not any(ord(ch) > 0x2500 for ch in body if ch not in "—·…▲▼&"), "no emoji"
 
 
@@ -529,7 +544,7 @@ async def test_health_is_public_and_leaks_nothing(client, env):
     r = await client.get("/hub/health")
     j = await r.json()
     assert r.status == 200
-    assert j["ok"] is True and j["sections"] == ["markets"]
+    assert j["ok"] is True and j["sections"] == ["hub", "markets"]
     assert USER_ID not in str(j)
 
 

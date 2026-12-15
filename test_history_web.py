@@ -58,6 +58,10 @@ from pathlib import Path
 LIVE = "/home/claude/restocker_live.db"
 CORE = "/mnt/user-data/uploads/RestockerLocal"
 BUILD = "/home/claude/build"
+import os as _os, sys as _sys  # noqa: E402
+if not _os.path.exists(LIVE):
+    print("SKIP: the production database copy /home/claude/restocker_live.db is not on this PC")
+    _sys.exit(0)
 for p in (str(Path(__file__).resolve().parent), CORE, BUILD):
     if p not in sys.path:
         sys.path.insert(0, p)

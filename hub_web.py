@@ -955,7 +955,9 @@ def nav_subs(active: str, screen: Optional[dict] = None) -> Optional[dict]:
     if not key:
         return None
     root = key.split(".")[0]
-    declared = SECTION_CHILDREN.get(root)
+    import site_sections
+    declared = [child for child in SECTION_CHILDREN.get(root, ())
+                if not site_sections.nav_key_hidden(child[0])]
     if not declared:
         return None
     return {root: [(k, label, href, "") for k, label, href in declared]}
@@ -977,6 +979,7 @@ def page(title: str, active: str, user: Optional[dict], snap: Optional[dict],
     live money strip, and which sections this deployment actually mounted.
     """
     import abex_shell
+    import site_sections
     from vt_web_shell import _LEGACY_CSS, _NAV_KEY
 
     if user:
@@ -995,14 +998,18 @@ def page(title: str, active: str, user: Optional[dict], snap: Optional[dict],
                f'data-csrf="{esc(str(user.get("csrf") or ""))}"></button>'
                f'<span class="auth-name">{esc(user.get("name") or user["user_id"])}</span>'
                f'</span>')
-    else:
+    elif not site_sections.nav_key_hidden("signin"):
         who = f'<a class="btn ghost sm" href="{HUB_PREFIX}/login">Sign in</a>'
+    else:
+        who = ""
 
     # A logged-out page (or one with no snapshot) still renders the header row —
     # it carries the sign-in control.
+    # With sign-in hidden (SITE_SECTIONS) a logged-out row has nothing to carry: no row at all,
+    # or it leaves an empty band between two rules under the header.
     strip = (money_strip_html(snap, who) if (user and snap) else
              '<div class="strip-wrap"><div class="strip"><div class="spacer"></div>'
-             f'<div class="header-right">{who}</div></div></div>')
+             f'<div class="header-right">{who}</div></div></div>' if who else "")
 
     staff = _is_staff_user(user)
     mounted = {_NAV_KEY.get(s["key"], s["key"]) for s in sections()

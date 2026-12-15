@@ -42,6 +42,10 @@ CREATE TABLE IF NOT EXISTS cities_webviews (
     time_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL, snapshot_json TEXT NOT NULL,
     PRIMARY KEY (market_id, server, owner_uuid)
 );
+CREATE TABLE IF NOT EXISTS cities_shoplist (
+    market_id TEXT NOT NULL, server TEXT NOT NULL, time_ms INTEGER NOT NULL, shops_json TEXT NOT NULL,
+    PRIMARY KEY (market_id, server)
+);
 CREATE TABLE IF NOT EXISTS cities_shadow_seen (
     market_id TEXT NOT NULL, event_id TEXT NOT NULL,
     PRIMARY KEY (market_id, event_id)
@@ -327,6 +331,113 @@ def get_webview(token):
 _PRIVATE_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                     "X-Robots-Tag": "noindex, nofollow, noarchive"}
 
+SHOPLIST_MAX = 2000
+
+
+def parse_shoplist(body):
+    """Public shop list: whitelisted fields only. No owner uuid, no token, ever."""
+    if not isinstance(body, dict) or set(body) - {"server", "time_ms", "shops"}:
+        raise ValueError("expected {server, time_ms, shops}")
+
+    def text(row, field, limit=64):
+        value = row.get(field)
+        if not isinstance(value, str) or not value.strip() or len(value) > limit:
+            raise ValueError("invalid text")
+        return value
+
+    def price(value):
+        if value is None:
+            return None
+        if type(value) not in (int, float):
+            raise ValueError("invalid price")
+        amount = Decimal(str(value))
+        if not amount.is_finite() or not 0 <= amount <= Decimal(2**63 - 1) / 100:
+            raise ValueError("invalid price")
+        return value
+
+    time_ms = body.get("time_ms")
+    if type(time_ms) is not int or abs(time_ms - time.time() * 1000) > 300_000:
+        raise ValueError("invalid time")
+    shops = body.get("shops")
+    if not isinstance(shops, list) or len(shops) > SHOPLIST_MAX:
+        raise ValueError("invalid shops")
+    out = []
+    allowed = {"shop", "owner_name", "city", "item", "qty", "buy", "sell", "stock", "unlimited"}
+    for row in shops:
+        if not isinstance(row, dict) or set(row) - allowed:
+            raise ValueError("invalid row")
+        clean = dict(shop=text(row, "shop", 128), owner_name=text(row, "owner_name"), item=text(row, "item"))
+        if not re.fullmatch(r"[^:\s]+:-?[0-9]+:-?[0-9]+:-?[0-9]+", clean["shop"]):
+            raise ValueError("invalid location")
+        if not re.fullmatch(r"[a-z0-9_]{1,64}", clean["item"]):
+            raise ValueError("invalid item")
+        clean["city"] = None if row.get("city") is None else text(row, "city")
+        qty = row.get("qty")
+        if type(qty) is not int or not 1 <= qty <= 64 * 36:
+            raise ValueError("invalid qty")
+        clean["qty"] = qty
+        clean["buy"], clean["sell"] = price(row.get("buy")), price(row.get("sell"))
+        if clean["buy"] is None and clean["sell"] is None:
+            raise ValueError("no side")
+        stock = row.get("stock")
+        if stock is not None and (type(stock) is not int or stock < 0):
+            raise ValueError("invalid stock")
+        clean["stock"] = stock
+        unlimited = row.get("unlimited", False)
+        if type(unlimited) is not bool:
+            raise ValueError("invalid unlimited")
+        clean["unlimited"] = unlimited
+        out.append(clean)
+    return text(body, "server"), time_ms, out
+
+
+def receive_shoplist(market_id, timestamp, supplied_signature, raw_body):
+    if not authenticated(market_id, timestamp, supplied_signature, raw_body):
+        return 401
+    try:
+        server, time_ms, shops = parse_shoplist(json.loads(raw_body))
+    except (ValueError, TypeError, OverflowError, RecursionError):
+        return 400
+    with _db() as conn:
+        init_schema(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        old = conn.execute("SELECT time_ms FROM cities_shoplist WHERE market_id=? AND server=?",
+                           (market_id, server)).fetchone()
+        if old and old[0] >= time_ms:
+            return 200  # older or equal: an idempotent replay
+        conn.execute("INSERT INTO cities_shoplist (market_id, server, time_ms, shops_json) VALUES (?, ?, ?, ?) "
+                     "ON CONFLICT(market_id, server) DO UPDATE SET time_ms=excluded.time_ms, "
+                     "shops_json=excluded.shops_json",
+                     (market_id, server, time_ms, json.dumps(shops, ensure_ascii=False)))
+    return 200
+
+
+def get_shoplist(market_id):
+    """Every shop the plugin reported for this market (all servers), newest list per server."""
+    out = []
+    with _db() as conn:
+        init_schema(conn)
+        for server, time_ms, blob in conn.execute(
+                "SELECT server, time_ms, shops_json FROM cities_shoplist WHERE market_id=? ORDER BY server",
+                (str(market_id),)):
+            for row in json.loads(blob):
+                out.append(dict(row, server=server, time_ms=time_ms))
+    return out
+
+
+async def handle_shoplist(request):
+    from aiohttp import web
+    raw = await request.read()
+    try:
+        status = await asyncio.to_thread(receive_shoplist,
+            request.headers.get("X-Cities-Market", ""), request.headers.get("X-Cities-Time", ""),
+            request.headers.get("X-Cities-Signature", ""), raw)
+    except Exception:
+        log.error("[cities] shoplist delivery failed")
+        return web.json_response({"error": "delivery failed"}, status=500)
+    return web.json_response({"status": {200: "accepted", 401: "unauthorized", 400: "malformed body"}[status]},
+                             status=status)
+
 
 async def handle_webview(request):
     from aiohttp import web
@@ -360,4 +471,5 @@ async def handle_shop_page(request):
 def register_cities_routes(app):
     app.router.add_post("/api/cities/sale", handle_sale)
     app.router.add_post("/api/cities/webview", handle_webview)
+    app.router.add_post("/api/cities/shoplist", handle_shoplist)
     app.router.add_get("/shops/{token}", handle_shop_page)

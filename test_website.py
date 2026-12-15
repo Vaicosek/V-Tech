@@ -39,6 +39,10 @@ import tempfile
 from pathlib import Path
 
 BUILD = "/home/claude/build"
+import os as _os, sys as _sys  # noqa: E402
+if not _os.path.exists(BUILD + "/estates.db"):
+    print("SKIP: /home/claude/build/estates.db is not on this PC")
+    _sys.exit(0)
 CORE = "/mnt/user-data/uploads/RestockerLocal"
 for p in (str(Path(__file__).resolve().parent), CORE, BUILD):
     if p not in sys.path:
