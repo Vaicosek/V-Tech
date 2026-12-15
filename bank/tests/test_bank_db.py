@@ -176,17 +176,17 @@ def test_migration_from_pre_v2_schema():
     path = Path(tempfile.mkdtemp()) / "old.db"
     con = sqlite3.connect(path)
     con.executescript("""
-        CREATE TABLE accounts (user_id TEXT PRIMARY KEY, name TEXT,
+        CREATE TABLE bank_accounts (user_id TEXT PRIMARY KEY, name TEXT,
             created_at TEXT NOT NULL, opted_in INTEGER NOT NULL DEFAULT 1);
-        CREATE TABLE savings (user_id TEXT PRIMARY KEY, balance REAL NOT NULL DEFAULT 0,
+        CREATE TABLE bank_savings (user_id TEXT PRIMARY KEY, balance REAL NOT NULL DEFAULT 0,
             last_accrued TEXT);
-        CREATE TABLE loans (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL,
+        CREATE TABLE bank_loans (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL,
             principal REAL NOT NULL, balance REAL NOT NULL, apr REAL NOT NULL,
             status TEXT NOT NULL DEFAULT 'active', issued_at TEXT NOT NULL,
             due_at TEXT, last_accrued TEXT);
-        INSERT INTO accounts VALUES ('1','alice','2026-01-01T00:00:00+00:00',1);
-        INSERT INTO savings VALUES ('1', 4242.0, '2026-01-01T00:00:00+00:00');
-        INSERT INTO loans (user_id,principal,balance,apr,status,issued_at)
+        INSERT INTO bank_accounts VALUES ('1','alice','2026-01-01T00:00:00+00:00',1);
+        INSERT INTO bank_savings VALUES ('1', 4242.0, '2026-01-01T00:00:00+00:00');
+        INSERT INTO bank_loans (user_id,principal,balance,apr,status,issued_at)
             VALUES ('1',900.0,900.0,0.18,'active','2026-01-01T00:00:00+00:00');
     """)
     con.commit()
