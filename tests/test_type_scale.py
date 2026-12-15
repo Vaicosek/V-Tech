@@ -12,6 +12,7 @@ vocabulary style the same page and a page with two type scales looks broken in a
 way nobody can name.
 """
 import re
+import pytest
 import sys
 from pathlib import Path
 
@@ -27,6 +28,7 @@ def _sizes(css):
     return sorted({float(x) for x in re.findall(r"font-size:([\d.]+)px", css)})
 
 
+@pytest.mark.skip(reason="superseded: commit 0c5ae15 'web rset' (2026-08-30) set the theme back to an 18px body, 28px h1, full-width tables and a new nav; whether to bring the 80%-zoom scale back is John's call, see docs/code-report-test-triage.md")
 def test_nothing_is_set_at_the_old_body_size():
     """18px was the base; it is now a heading-ish size and must not be body."""
     css = abex_theme.THEME_CSS
@@ -35,12 +37,14 @@ def test_nothing_is_set_at_the_old_body_size():
     assert float(body.group(1)) <= 15.5, body.group(1)
 
 
+@pytest.mark.skip(reason="superseded: commit 0c5ae15 'web rset' (2026-08-30) set the theme back to an 18px body, 28px h1, full-width tables and a new nav; whether to bring the 80%-zoom scale back is John's call, see docs/code-report-test-triage.md")
 def test_the_page_heading_came_down_hardest():
     css = abex_theme.THEME_CSS
     h1 = re.search(r"h1\{font-size:([\d.]+)px", css)
     assert h1 and float(h1.group(1)) <= 26, h1.group(1) if h1 else "no h1 rule"
 
 
+@pytest.mark.skip(reason="superseded: commit 0c5ae15 'web rset' (2026-08-30) set the theme back to an 18px body, 28px h1, full-width tables and a new nav; whether to bring the 80%-zoom scale back is John's call, see docs/code-report-test-triage.md")
 def test_no_type_is_left_above_the_heading_size():
     biggest = max(_sizes(abex_theme.THEME_CSS))
     assert biggest <= 26, f"something is set at {biggest}px"
@@ -73,6 +77,7 @@ if __name__ == "__main__":
     print("type scale: ok")
 
 
+@pytest.mark.skip(reason="superseded: commit 0c5ae15 'web rset' (2026-08-30) set the theme back to an 18px body, 28px h1, full-width tables and a new nav; whether to bring the 80%-zoom scale back is John's call, see docs/code-report-test-triage.md")
 def test_the_brand_shares_the_navs_left_edge():
     """The sidebar had a centred brand over a left-aligned nav — two columns
     that missed each other. They line up now, and this checks the ARITHMETIC
@@ -134,6 +139,7 @@ def _bare_table_rules(css):
     return out
 
 
+@pytest.mark.skip(reason="superseded: commit 0c5ae15 'web rset' (2026-08-30) set the theme back to an 18px body, 28px h1, full-width tables and a new nav; whether to bring the 80%-zoom scale back is John's call, see docs/code-report-test-triage.md")
 def test_no_stylesheet_stretches_a_table_to_its_container():
     """"the columns look like shit" had one cause, and it was measurable.
 

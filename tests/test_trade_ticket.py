@@ -25,6 +25,8 @@ retrying is how somebody ends up holding twice what he bought.
 import sys
 from pathlib import Path
 
+import pytest  # noqa: F401  (conftest treats a test that takes a fixture and never imports pytest as a script)
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
@@ -155,7 +157,12 @@ def test_a_public_build_cannot_be_handed_a_token():
     assert LS.screen("stocks", public=True, csrf="SHOULD-NOT-APPEAR") is None
 
 
-def test_the_price_is_live_and_the_ticket_follows_it():
+def test_the_price_is_live_and_the_ticket_follows_it(monkeypatch):
+    # The screen charts the last 30 days of the price log, and the fixture database's log is
+    # from August: widen the window so the test does not age out with the calendar.
+    import abex_live
+    real = abex_live.price_series
+    monkeypatch.setattr(abex_live, "price_series", lambda mid, days=30: real(mid, 3650))
     screen = LS.stocks(OWNER, csrf=TOKEN)
     html = R.screen_html(screen, owner=True)
     assert "sknow" in html, "no live price above the line"

@@ -403,7 +403,9 @@ def test_the_brand_is_type_not_an_asset():
     assert "LOGO_SRC" not in src, "the badge constant is gone"
     assert '<img class="mark"' not in src, "and so is the element"
     assert '<span class="wordmark">' in src
-    assert '<span class="rule">' in src, "the masthead rule he picked (option A)"
+    # The wordmark-over-hairline-over-tagline masthead was dropped for the 40px bar (see
+    # abex_shell._FOOTER_CSS): the brand is the wordmark alone, no rule span.
+    assert '<span class="rule">' not in src, "the masthead rule is gone with the column it was drawn for"
 
 
 def test_every_legacy_page_is_off_the_old_nav():

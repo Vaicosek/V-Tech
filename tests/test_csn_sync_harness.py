@@ -199,7 +199,9 @@ drift = [dict(t, sale_uid=None, sale_ts=t["sale_ts"].replace("15:30", "16:10")) 
 new3, _ = db.add_csn_transactions_detailed("m1", drift)
 check("legacy row 40s-drifted duplicate: caught by near-dup window", new3 == 0, str(new3))
 # a genuinely different legacy sale (same identity, 10 min later) is kept
-later = [dict(txns[0], sale_uid=None, sale_ts="2026-08-02T10:25:30Z")]
+# csn_sig v3 has no time in the signature: a genuine repeat is told apart by the mod-minted `occ`
+# (Nth identical sale of the day), not by minutes; occ 1 and 2 are taken by the rows ingested above. Without occ it is the same sale re-read.
+later = [dict(txns[0], sale_uid=None, occ=9, sale_ts="2026-08-02T10:25:30Z")]  # occ 1-2 are the two identical rows already ingested
 new4, _ = db.add_csn_transactions_detailed("m1", later)
 check("legacy same-identity sale 10 min later IS recorded", new4 == 1, str(new4))
 # bought and sold at the same instant never collapse
@@ -317,7 +319,7 @@ nA, _ = db.add_csn_transactions_detailed("driftmkt", [_row("2026-08-03T15:34:59.
 nB, _ = db.add_csn_transactions_detailed("driftmkt", [_row("2026-08-03T15:35:12.900Z")])
 check("uid-bearing re-read 13s later across a minute boundary: rejected",
       nA == 1 and nB == 0, f"{nA}/{nB}")
-nC, _ = db.add_csn_transactions_detailed("driftmkt", [_row("2026-08-03T15:45:00.000Z")])
+nC, _ = db.add_csn_transactions_detailed("driftmkt", [dict(_row("2026-08-03T15:45:00.000Z"), occ=2)])  # repeat = occ 2 (csn_sig v3)
 check("genuinely repeated sale 10 min later still recorded", nC == 1, str(nC))
 
 # ── C. hive dedup must not be scoped to the market ──────────────────────────

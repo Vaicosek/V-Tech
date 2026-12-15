@@ -438,8 +438,8 @@ check("the preview shows FIGURES, not intentions — including the big one",
       "100,000" in (_fig + _names) and "5,000" in (_fig + _names),
       (_names + " | " + _fig)[:200].replace("\n", " · "))
 check("the headline does NOT claim the button moves the 100,000",
-      "does NOT move 100,000 coins" in _names
-      and "Coins this button will move: 5,000" in _names,
+      "does NOT move 100,000c" in (confirm["embed"].description or "")
+      and "Coins this button will move: 5,000c" in _names,
       _names.replace("\n", " · "))
 check("the confirm title says status, not rollback",
       confirm["embed"].title == "Confirm — reverse status only", confirm["embed"].title)

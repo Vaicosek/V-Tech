@@ -212,7 +212,7 @@ def test_the_canvas_stylesheet_actually_reaches_the_hub():
 # did not happen, which is why this chart carries what moved each point.
 
 def test_a_trade_is_marked_and_a_reprice_is_not():
-    d = L.price_series("greyhames", 90)
+    d = L.price_series("greyhames", 3650)
     assert d is not None
     assert d["trades"] == 3, d["trades"]
     assert len(d["marks"]) == 3
@@ -222,7 +222,7 @@ def test_a_trade_is_marked_and_a_reprice_is_not():
 
 
 def test_every_point_carries_a_time_and_a_reason():
-    d = L.price_series("greyhames", 90)
+    d = L.price_series("greyhames", 3650)
     assert len(d["at"]) == len(d["points"]) == len(d["why"])
     assert all(d["at"]), "a point with no timestamp cannot be read off the chart"
     assert all(d["why"]), "a point with no reason implies it was a trade"
@@ -237,7 +237,7 @@ def test_an_unknown_reason_is_shown_not_guessed():
 
 
 def test_the_markers_render_on_the_line():
-    d = L.price_series("greyhames", 90)
+    d = L.price_series("greyhames", 3650)
     html = R._spark({"spark": dict(d, unit="c")})
     assert html.count("<circle") == 3, html.count("<circle")
     assert "var(--gain)" in html and "var(--loss)" in html
@@ -254,7 +254,7 @@ def test_the_served_series_is_embedded_for_the_first_hover():
     """Without it, hovering does nothing until the 60-second refresh lands."""
     import json as _json
     import re as _re
-    d = L.price_series("greyhames", 90)
+    d = L.price_series("greyhames", 3650)
     html = R._spark({"spark": dict(d, unit="c", src="/api/series/market/greyhames")})
     blob = _re.search(r'class="skdata">(.*?)</script>', html, _re.S)
     assert blob, "no served series on the page"

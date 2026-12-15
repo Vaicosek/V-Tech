@@ -692,23 +692,26 @@ else:
     import logging as _lg
     _lg.getLogger("bank_api").setLevel(_lg.CRITICAL)   # the 500s are expected
 
-    print("\n  BEFORE:")
-    db, api, led = bank_run(ORIG, "s7-before")
-    led.explode = True
-    st1, _b1 = call_adjust(api, dict(PAYIN))
-    check("  attempt 1: key claimed, money move raises -> 500 (not 4xx)", st1 == 500,
-          str(st1))
-    note("  `_is_permanent` reads 500 as a maybe, so the txn stays 'moving'")
-    check("  the wallet was NOT debited", coins(db, "777") == 5_000, f"{coins(db, '777'):,}")
-    led.explode = False
-    status, out = call_adjust(api, dict(PAYIN))       # the resume sweep
-    check("  attempt 2 (org_sweeps): reported SUCCESS", status == 200 and out.get("ok") is True,
-          json.dumps(out))
-    check("  ...as `deduped`, indistinguishable from a real debit",
-          out.get("deduped") is True, json.dumps(out))
-    check("  the wallet is STILL not debited", coins(db, "777") == 5_000,
-          f"{coins(db, '777'):,}")
-    note("  finish_org_pay_in then credits the org 1,000 coins nobody paid")
+    if not ORIG.exists():
+        print("  SKIP  BEFORE: the unfixed staging copy is not on this PC, so the bug itself cannot be re-shown; AFTER still runs")
+    else:
+        print("\n  BEFORE:")
+        db, api, led = bank_run(ORIG, "s7-before")
+        led.explode = True
+        st1, _b1 = call_adjust(api, dict(PAYIN))
+        check("  attempt 1: key claimed, money move raises -> 500 (not 4xx)", st1 == 500,
+              str(st1))
+        note("  `_is_permanent` reads 500 as a maybe, so the txn stays 'moving'")
+        check("  the wallet was NOT debited", coins(db, "777") == 5_000, f"{coins(db, '777'):,}")
+        led.explode = False
+        status, out = call_adjust(api, dict(PAYIN))       # the resume sweep
+        check("  attempt 2 (org_sweeps): reported SUCCESS", status == 200 and out.get("ok") is True,
+              json.dumps(out))
+        check("  ...as `deduped`, indistinguishable from a real debit",
+              out.get("deduped") is True, json.dumps(out))
+        check("  the wallet is STILL not debited", coins(db, "777") == 5_000,
+              f"{coins(db, '777'):,}")
+        note("  finish_org_pay_in then credits the org 1,000 coins nobody paid")
 
     print("\n  AFTER:")
     db, api, led = bank_run(FIXED, "s7-after")
@@ -749,14 +752,19 @@ else:
           f"{coins(db, '777'):,}")
 
     print("\n  AFTER · the bank no longer reads those 409s as a refusal:")
-    sys.path.insert(0, str(Path("/home/claude/upgrades/Bank bot")))
+    sys.path.insert(0, str(FIXED / "bank"))
     try:
         from restocker_client import RestockerError as _RE
         import importlib.util as _u
         spec = _u.spec_from_file_location(
-            "_bm_probe", "/home/claude/upgrades/Bank bot/bank_main.py")
-        src = Path("/home/claude/upgrades/Bank bot/bank_main.py").read_text()
+            "_bm_probe", str(FIXED / "bank" / "bank_main.py"))
+        src = Path(str(FIXED / "bank" / "bank_main.py")).read_text()
         ns: dict = {"RestockerError": _RE}
+        if "_IDEMPOTENCY_UNKNOWN" not in src:
+            # bank_main no longer has `_is_permanent`: money moves through bank_money/ledger_v2 now,
+            # not through the HTTP client this probe exercised.
+            print("  SKIP  bank_main has no _is_permanent any more (retired HTTP-wallet path)")
+            raise StopIteration
         start = src.index("_IDEMPOTENCY_UNKNOWN")
         end = src.index("# ── Pay in:", start)
         exec(compile(src[start:end], "bank_main.py", "exec"), ns)
@@ -769,8 +777,10 @@ else:
               _is_permanent(_RE("x", status=409, code="insufficient")) is True)
         check("  and a 5xx is still a maybe",
               _is_permanent(_RE("x", status=500, code=None)) is False)
+    except StopIteration:
+        pass
     finally:
-        sys.path.remove(str(Path("/home/claude/upgrades/Bank bot")))
+        sys.path.remove(str((FIXED / "bank")))
 
 
 print(f"\n{'=' * 70}\n{_n - len(FAILURES)}/{_n} checks passed.")

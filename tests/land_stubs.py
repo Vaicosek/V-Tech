@@ -55,6 +55,13 @@ def _passthru(*_a, **_kw):
 def _install_discord() -> None:
     discord = types.ModuleType("discord")
     discord._land_stub = True
+    # Other test files in the same run use the real helpers (e.g. cogs.cities_sales calls
+    # discord.utils.escape_markdown); the stub must not take them away.
+    try:
+        from discord import utils as _real_utils
+        discord.utils = _real_utils
+    except Exception:
+        pass
 
     class _Embed:
         def __init__(self, **kw):
@@ -115,7 +122,10 @@ def _install_discord() -> None:
         setattr(discord, name, type(name, (), {}))
     discord.Forbidden = type("Forbidden", (Exception,), {})
     discord.ChannelType = type("ChannelType", (), {"private_thread": 1, "public_thread": 2})
-    discord.AllowedMentions = lambda **kw: kw
+    def _allowed_mentions(**kw):
+        return kw
+    _allowed_mentions.none = lambda: types.SimpleNamespace(everyone=False, users=False, roles=False)
+    discord.AllowedMentions = _allowed_mentions
 
     app_commands = types.ModuleType("discord.app_commands")
 
@@ -241,7 +251,7 @@ def _real_money_functions():
     ever regresses, this stops passing — which is the point.
     """
     import ast
-    src = (ROOT / "Restocker_main.py").read_text()
+    src = (ROOT / "Restocker_main.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
     wanted = {"add_coins", "deduct_coins"}
     picked = [n for n in tree.body

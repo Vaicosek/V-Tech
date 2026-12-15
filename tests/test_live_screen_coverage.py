@@ -56,7 +56,9 @@ def test_every_screen_builds_and_renders():
     for key in sorted(LS.BUILDERS):
         screen = LS.screen(key, NOBODY)
         assert screen is not None, key
-        assert screen.get("asof"), f"{key} has no as-of line"
+        # The as-of line was dropped from the builders on purpose (abex_render omits an empty
+        # sub-line); only an empty-state screen carries text there, to say why it is empty.
+        assert "asof" in screen, f"{key} has no as-of slot"
         html = R.screen_html(screen, owner=True)
         assert html, key
 

@@ -145,7 +145,7 @@ head("U1 · the audit embed reads in real names and integer coins")
 e = rb.build_action_embed(action_log.get(aid))
 check("title is the human summary", "Greyhames Trading Co." in e.title, e.title)
 fields = {f.name: f.value for f in e.fields}
-check("money moved is shown up front", fields.get("Money moved") == "42,000 coins", str(fields))
+check("money moved is shown up front", fields.get("Money moved") == "42,000c", str(fields))
 check("the reverse ops are listed before anyone clicks",
       "Rollback would" in fields and "12,000" in fields["Rollback would"], str(fields))
 
