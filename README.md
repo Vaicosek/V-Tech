@@ -8,7 +8,7 @@ Three Discord bots and a website that run the economy of a Minecraft community. 
 | `bank/` | Savings, loans, bonds and transfers |
 | `stakes/` | Shows open shop orders in partner Discord servers and sends claims back |
 
-The core bot keeps wallets and shares in one SQLite database. The other two bots never open that database. They ask the core bot over HTTP.
+Wallets and shares are in one SQLite database. When all three bots run on one server, the bank bot uses that database directly for savings, loans and bonds, and the `stakes/` bot reads land offers from it. Share trades, transfers between players, land bids and shop orders go to the core bot over HTTP.
 
 ## The website
 
