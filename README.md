@@ -1,6 +1,6 @@
 # V-Tech
 
-Three Discord bots and a website that run the economy of a Minecraft community. The money is made up and only exists in the game.
+A web platform and three Discord bots that run the virtual economy of an online community. The currency is virtual and has no real-world value.
 
 | Part | What it does |
 |---|---|
@@ -8,13 +8,13 @@ Three Discord bots and a website that run the economy of a Minecraft community. 
 | `bank/` | Savings, loans, bonds and transfers |
 | `stakes/` | Shows open shop orders in partner Discord servers and sends claims back |
 
-Wallets and shares are in one SQLite database. When all three bots run on one server, the bank bot uses that database directly for savings, loans and bonds, and the `stakes/` bot reads land offers from it. Share trades, transfers between players, land bids and shop orders go to the core bot over HTTP.
+Wallets and shares are in one SQLite database. When all three bots run on one server, the bank bot uses that database directly for savings, loans and bonds, and the `stakes/` bot reads land offers from it. Share trades, transfers between users, land bids and shop orders go to the core bot over HTTP.
 
 ## The website
 
 ![Stock exchange page with a price chart and a list of shareholders](docs/img/exchange.png)
 
-The exchange simulates trading shares of player shops. A share price comes from the shop's real profit, read from the live game server. The pictures show the running site with made-up shops and numbers.
+The exchange simulates trading shares of community shops. A share price comes from the shop's real profit, read from the live server. The pictures show the running site with made-up shops and numbers.
 
 <details>
 <summary>More screens</summary>
@@ -37,7 +37,7 @@ The exchange simulates trading shares of player shops. A share price comes from 
 <details>
 <summary>How a share price works</summary>
 
-- A game mod saves the sales. The bot reads them, drops duplicates and works out the profit.
+- A client extension records the sales. The bot imports them, removes duplicates and calculates the profit.
 - The new price is 70% based on average profit and 30% on the current price. One report can move it by 40% at most.
 - A purchase writes the money and the shares together or not at all. Sending the same order again doesn't buy twice.
 
@@ -63,8 +63,8 @@ python Restocker_main.py
 
 Fill in `.env` before the first start. This starts the core bot and the website. `bank/` and `stakes/` have their own README. Server setup is in [docs/install.md](docs/install.md).
 
-## Good to know
+## Notes
 
-`Restocker_main.py` is very large because the project started as one file. Newer parts are in separate files.
+`Restocker_main.py` is large because it is the original single-file core. Newer modules are in separate files.
 
-I decided how it should work and tested it. AI helped me write the code.
+Requirements, design decisions and testing are mine. The code was developed with AI agents.
