@@ -43,6 +43,27 @@ The exchange simulates trading shares of community shops. A share price comes fr
 
 </details>
 
+## Demo
+
+The website can run on its own, with no Discord bot and no keys:
+
+```
+pip install -r requirements.txt
+python run_demo.py
+```
+
+Then open http://localhost:8080.
+
+- `demo_snapshot.json` is anonymised history from real operation: player, shop and land names and Discord IDs are replaced, free text is left out. `make_snapshot.py` builds it from a copy of the database and refuses to write if an original name or ID is left.
+- Dates are moved so the newest records are recent. Banking, bonds, auctions and the vote are made-up samples.
+- You are signed in as an anonymous shop owner. Everything is read-only, and every page says it is a demo.
+- It never logs in to Discord, never reads `.env`, and writes only to `demo_runtime/`.
+- The bots are not part of the demo, they need a Discord server.
+
+On a Python hosting panel set `run_demo.py` as the start file. It listens on `WEB_PORT`, or on `SERVER_PORT` if the panel sets that.
+
+`python test_demo.py` checks all of this.
+
 ## Where things are
 
 - `Restocker_main.py`, `Restocker_web.py`, `Restocker_db.py`: core bot, website and database

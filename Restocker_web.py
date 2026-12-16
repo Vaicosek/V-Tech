@@ -1,5 +1,5 @@
 """
-Abexilas Economy Hub web dashboard (aiohttp): Prices/Earnings/Stocks pages, read
+Abex Tech Economy Hub web dashboard (aiohttp): Prices/Earnings/Stocks pages, read
 APIs, and authenticated owner endpoints. Runs in its own thread (writes marshal
 back to the bot loop). Set WEB_PORT in .env.
 """
@@ -1753,7 +1753,7 @@ _INVENTORY_HTML = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="icon" type="image/png" href="/static/favicon.png"/>
-<title>Inventory · Abexilas</title>
+<title>Inventory · Abex Tech</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>__TERMINAL_CSS__
@@ -1970,7 +1970,7 @@ setTimeout(()=>{chips();catchips();render();},400);
 _INVESTOR_HTML = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="icon" type="image/png" href="/static/favicon.png"/>
-<title>Investor - Abexilas</title>
+<title>Investor - Abex Tech</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>__TERMINAL_CSS__
@@ -2193,7 +2193,7 @@ setInterval(boot,60000);
 _LIAB_HTML = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="icon" type="image/png" href="/static/favicon.png"/>
-<title>Liabilities · Abexilas</title>
+<title>Liabilities · Abex Tech</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <style>
 __TERMINAL_CSS__
@@ -2577,7 +2577,7 @@ async def _handle_inventory_page(request):
 _LEDGER_HTML = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="icon" type="image/png" href="/static/favicon.png"/>
-<title>Ledger · Abexilas</title>
+<title>Ledger · Abex Tech</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>__TERMINAL_CSS__
@@ -2825,7 +2825,7 @@ async def _handle_ledger_page(request):
 _ORDERS_HTML = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="icon" type="image/png" href="/static/favicon.png"/>
-<title>Orders · Abexilas</title>
+<title>Orders · Abex Tech</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>__TERMINAL_CSS__
@@ -3015,7 +3015,7 @@ async def _handle_orders_page(request):
 _TEAMS_HTML = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="icon" type="image/png" href="/static/favicon.png"/>
-<title>Teams · Abexilas</title>
+<title>Teams · Abex Tech</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>__TERMINAL_CSS__
@@ -3142,7 +3142,7 @@ async def _handle_teams_page(request):
 _MYMARKET_HTML = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="icon" type="image/png" href="/static/favicon.png"/>
-<title>My Market · Abexilas</title>
+<title>My Market · Abex Tech</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>__TERMINAL_CSS__
@@ -3591,7 +3591,7 @@ _EXCHANGE_HTML = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="icon" type="image/png" href="/static/favicon.png"/>
-<title>Abexilas Exchange</title>
+<title>Abex Tech Exchange</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -5960,7 +5960,11 @@ async def start_webserver(port: int = 8080):
             _REQ_HITS[ip] = recent
         return await handler(request)
 
-    app = web.Application(middlewares=[make_site_sections_mw(), _rate_limit_mw])
+    middlewares = [make_site_sections_mw(), _rate_limit_mw]
+    if os.environ.get("VTECH_DEMO") == "1":
+        import demo_mode
+        middlewares.insert(0, demo_mode.middleware)
+    app = web.Application(middlewares=middlewares)
     app.router.add_route("*", "/ops/{tail:.*}", _handle_ops)
     from cities_feed import register_cities_routes
     register_cities_routes(app)

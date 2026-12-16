@@ -3581,7 +3581,7 @@ async def _team_post(manager_id, content=None, embed=None) -> bool:
             async with aiohttp.ClientSession() as _sess:
                 wh = discord.Webhook.from_url(url, session=_sess)
                 await wh.send(content=content or None, embed=embed or discord.utils.MISSING,
-                              username="Abexilas Teams")
+                              username="Abex Tech Teams")
             return True
         ch_id = (st.get("channel_id") or "").strip()
         if ch_id:
@@ -12600,7 +12600,7 @@ def _outside_equity(market_id) -> float:
 def _backing_rating(market_id):
     """(grade, weight, backed_pct, target_pct). House rule of this exchange: backing
     RATES a listing. The grade (AAA…C) shows on /stock price, and `weight` scales the
-    market's share of the Abexilas index — a fully-backed market counts its whole cap,
+    market's share of the Abex Tech index — a fully-backed market counts its whole cap,
     an unbacked one only INDEX_BACKING_BASE of it. More real backing → better rating →
     bigger slice of the index."""
     try:
@@ -12666,7 +12666,7 @@ def _backing_rating(market_id):
 
 
 def _snapshot_market_index(force: bool = False) -> None:
-    """Record a point on the Abexilas Market Index — a market-cap-weighted index of
+    """Record a point on the Abex Tech Market Index — a market-cap-weighted index of
     all active public markets, run S&P-500 style with a DIVISOR:
 
         index = total_market_cap / divisor
@@ -15390,7 +15390,7 @@ def _build_market_dashboard_embed() -> discord.Embed:
 
 
 _AI_MODEL = "claude-haiku-4-5-20251001"
-_AI_SYSTEM = """You are Restocker, a bot assistant for the Abexilas Economy Hub Discord server (Vaicos's Minecraft marketplace).
+_AI_SYSTEM = """You are Restocker, a bot assistant for the Abex Tech Economy Hub Discord server (Vaicos's Minecraft marketplace).
 
 RULES:
 - Be short and direct. 1-2 sentences max unless listing commands.
@@ -21463,7 +21463,9 @@ try:
 except Exception:
     _slow_cb = 0.5
 
-if _slow_cb > 0:
+if os.getenv("VTECH_DEMO") == "1":
+    pass  # run_demo.py: import the functions, start no bot and no tasks
+elif _slow_cb > 0:
     logging.getLogger("asyncio").setLevel(logging.WARNING)
 
     async def _main_with_watchdog():

@@ -188,3 +188,6 @@ panel_api.txt
 
 # Local Cities feed keys saved by ops.py
 feed_keys/
+
+# public demo (run_demo.py) writes here
+demo_runtime/
